@@ -70,7 +70,7 @@
       <div class="outils"><h2 style="margin:0">Quiz noté en direct</h2><span class="note-info">Actualisation automatique toutes les 20 secondes.</span></div>
       <div class="chiffres" id="direct-chiffres"></div>
       <div class="defile"><table class="tab" id="direct-tab"></table></div>
-      <p class="note-info" style="margin-top:8px">Un élève « bloqué » est sorti du quiz : tapez le code de déblocage sur son écran.</p>
+      <p class="note-info" style="margin-top:8px">Un élève « bloqué » est sorti du quiz : cliquez sur « Débloquer » sur sa ligne. Son écran se débloque en quelques secondes et il clique sur « Reprendre » (le code de déblocage reste possible en secours).</p>
     </section>
 
     <section class="carte" data-section="ouvrir" hidden>
@@ -211,11 +211,15 @@ function vueDirect() {
     const s = suivi[e.id];
     let etat = '<span class="etat">pas commencé</span>', det = "";
     if (s && s.rendu) { nRendu++; etat = `<span class="etat rendu">rendu · ${virg(s.note)} / 20</span>`; }
-    else if (s && s.verrouille) { nBloq++; etat = '<span class="etat bloque">BLOQUÉ</span>'; det = `${s.repondues} / 21 répondues`; }
+    else if (s && s.verrouille) { nBloq++; etat = `<span class="etat bloque">BLOQUÉ</span> <button class="bouton" type="button" style="padding:2px 10px;margin-left:6px" data-debloquer="${esc(e.id)}" data-quiz="${esc(q)}">Débloquer</button>`; det = `${s.repondues} / 21 répondues`; }
     else if (s && s.debut) { nCours++; etat = '<span class="etat cours">en cours</span>'; det = `${s.repondues} / 21 répondues`; }
     return `<tr><td>${esc(nomComplet(e))}</td><td>${etat}</td><td>${det}</td><td class="n">${s ? s.incidents : ""}</td><td>${s && s.debut ? heure(s.debut) : ""}</td></tr>`;
   });
   $("direct-chiffres").innerHTML = `<div><b>${esc(titre(q))}</b>${D.ouvertes[CLASSE] === q ? '<span class="ouvert">ouvert</span>' + (D.fins[CLASSE] ? " jusqu'à " + heure(D.fins[CLASSE]) : "") : "fermé"}</div><div><b>${nCours}</b>en cours</div><div><b style="color:var(--ko)">${nBloq}</b>bloqués</div><div><b>${nRendu} / ${el.length}</b>rendus</div>`;
+  setTimeout(() => document.querySelectorAll("[data-debloquer]").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "…";
+    await prof("debloquerEleve", { id: b.dataset.debloquer, quiz: b.dataset.quiz });
+  }));
   $("direct-tab").innerHTML = `<thead><tr><th>Élève</th><th>État</th><th>Avancement</th><th class="n">Sorties</th><th>Commencé à</th></tr></thead><tbody>${lignes.join("")}</tbody>`;
 }
 
@@ -224,7 +228,7 @@ async function prof(op, extra) {
   if (P.DEMO) { alert("Mode démonstration."); return; }
   try {
     const r = await P.post({ action: "prof", cle: CLE, op, ...extra });
-    if (!r.ok) { alert(r.erreur === "pas_de_code_deblocage" ? "Définissez d'abord le code de déblocage (en bas de cette page)." : "Action impossible : " + r.erreur); return; }
+    if (!r.ok) { alert(r.erreur === "operation" ? "Votre script Google n'est pas à jour : recollez Code.gs et déployez une nouvelle version." : "Action impossible : " + r.erreur); return; }
     await charger();
   } catch { alert("Connexion impossible."); }
 }

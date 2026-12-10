@@ -299,14 +299,33 @@ function sauvegarder() {
 function bloquer(raison, signaler) {
   quitterPleinEcran();
   if (signaler) P.post({ action: "evalEvenement", id: eleve.id, code: eleve.code, quiz: S.meta.id, type: "incident", contenu: raison }).catch(() => {});
-  $("voile-contenu").innerHTML = `<p class="stop">Quiz bloqué</p><p style="margin:0"></p><p style="margin:0"><b>Appelle ton professeur.</b> Lui seul peut débloquer ton quiz. Le temps continue de tourner.</p><label class="champ" style="text-align:left">Code du professeur<input type="password" id="v-code" autocomplete="off"></label><p class="erreur" id="v-erreur" hidden></p><button class="bouton plein" id="b-debloquer" type="button">Débloquer</button>`;
+  $("voile-contenu").innerHTML = `<p class="stop">Quiz bloqué</p><p style="margin:0"></p><p style="margin:0"><b>Lève la main : ton professeur va te débloquer depuis son ordinateur.</b> Ne ferme pas cette page. Le temps continue de tourner.</p><p class="note-info" id="v-attente">En attente du professeur…</p><button class="bouton principal" id="b-reprendre-quiz" type="button" hidden>Reprendre le quiz</button><details style="text-align:left;margin-top:10px"><summary class="note-info">Le professeur a un code de déblocage</summary><label class="champ">Code du professeur<input type="password" id="v-code" autocomplete="off"></label><p class="erreur" id="v-erreur" hidden></p><button class="bouton" id="b-debloquer" type="button">Débloquer avec le code</button></details>`;
   $("voile-contenu").children[1].textContent = raison;
   $("voile-sortie").hidden = false;
+  const reprendre = async () => { clearInterval(S.attente); $("voile-sortie").hidden = true; await pleinEcran(); S.actif = true; };
+  $("b-reprendre-quiz").onclick = reprendre;
+  // Déblocage à distance : on relit l'état toutes les 4 s. On attend d'avoir vu le blocage enregistré, puis levé par le professeur.
+  let vuBloque = !signaler;
+  clearInterval(S.attente);
+  S.attente = setInterval(async () => {
+    try {
+      const d = await P.get({ action: "evalEtat", id: eleve.id, code: eleve.code });
+      const q = d && d.quiz;
+      if (!q || q.id !== S.meta.id) return;
+      if (q.rendu) { clearInterval(S.attente); return; }
+      if (q.verrouille) { vuBloque = true; return; }
+      if (vuBloque) {
+        clearInterval(S.attente);
+        $("v-attente").textContent = "Ton professeur t'a débloqué(e).";
+        $("b-reprendre-quiz").hidden = false;
+      }
+    } catch {}
+  }, 4000);
   $("b-debloquer").onclick = async () => {
     $("b-debloquer").disabled = true; $("v-erreur").hidden = true;
     try {
       const r = await P.post({ action: "debloquer", id: eleve.id, code: eleve.code, quiz: S.meta.id, cle: $("v-code").value });
-      if (r.ok) { $("voile-sortie").hidden = true; await pleinEcran(); S.actif = true; }
+      if (r.ok) await reprendre();
       else { $("v-erreur").textContent = "Code incorrect."; $("v-erreur").hidden = false; }
     } catch { $("v-erreur").textContent = "Connexion impossible. Réessaie."; $("v-erreur").hidden = false; }
     $("b-debloquer").disabled = false;
